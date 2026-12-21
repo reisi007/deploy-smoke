@@ -1,0 +1,42 @@
+# Deploy-only Workflow: holt ein OIDC-Token und ruft den deploy-agent.
+# Kein SSH-Key, kein langlebiges Secret.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ['compose.yaml', '.github/workflows/deploy.yml']
+  workflow_dispatch:
+
+permissions:
+  id-token: write    # OIDC token from GitHub
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: vars.DEPLOY_URL != '' && github.ref == 'refs/heads/main'
+    env:
+      DEPLOY_URL: ${{ vars.DEPLOY_URL }}
+    steps:
+      - name: Request OIDC token
+        run: |
+          TOKEN=$(curl -sS -f --max-time 30 --retry 2 \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=deploy-vps" | jq -er .value)
+          echo "::add-mask::$TOKEN"
+          echo "DEPLOY_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+      - name: Request deploy
+        run: |
+          jq -n --arg stack deploy-smoke '{stack: $stack}' > body.json
+          # Minuten sind normal (up --wait), kein --retry: ein abgebrochener
+          # Request kann serverseitig schon gelaufen sein.
+          curl -fsS --max-time 600 -X POST "$DEPLOY_URL/v1/deploy" \
+            -H "Authorization: Bearer $DEPLOY_TOKEN" \
+            -H 'Content-Type: application/json' \
+            --data @body.json

@@ -1,0 +1,10 @@
+# Smoke-Test fuer den deploy-agent (initial deploy + Env-Admin).
+# Bewusst konfliktfrei: eigener Container-Name, kein Port, kein Netz.
+services:
+  smoke:
+    image: alpine:3.20
+    container_name: deploy-smoke
+    command: ["sleep", "infinity"]
+    restart: unless-stopped
+    environment:
+      - SMOKE_VALUE=${SMOKE_VALUE:-unset}
