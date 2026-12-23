@@ -33,7 +33,9 @@ jobs:
           echo "DEPLOY_TOKEN=$TOKEN" >> "$GITHUB_ENV"
       - name: Request deploy
         run: |
-          jq -n --arg stack deploy-smoke '{stack: $stack}' > body.json
+          # Stack-Konvention des Agents: <owner>_<repo>, klein, Punkte als "-".
+          stack=$(printf '%s' "$GITHUB_REPOSITORY" | tr '/' '_' | tr '[:upper:]' '[:lower:]' | tr '.' '-')
+          jq -n --arg stack "$stack" '{stack: $stack}' > body.json
           # Minuten sind normal (up --wait), kein --retry: ein abgebrochener
           # Request kann serverseitig schon gelaufen sein.
           curl -fsS --max-time 600 -X POST "$DEPLOY_URL/v1/deploy" \
