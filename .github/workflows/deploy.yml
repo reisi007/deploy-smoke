@@ -38,7 +38,14 @@ jobs:
           jq -n --arg stack "$stack" '{stack: $stack}' > body.json
           # Minuten sind normal (up --wait), kein --retry: ein abgebrochener
           # Request kann serverseitig schon gelaufen sein.
-          curl -fsS --max-time 600 -X POST "$DEPLOY_URL/v1/deploy" \
+          # Nur der explizite Deploy-Agent-Erfolg (204) gilt als Bestätigung.
+          # Keine Redirects folgen; keine Weitergabe des Bearer-Tokens.
+          status="$(curl -sS --proto '=https' --max-time 600 -o /dev/null -w '%{http_code}' \
+            -X POST "$DEPLOY_URL/v1/deploy" \
             -H "Authorization: Bearer $DEPLOY_TOKEN" \
             -H 'Content-Type: application/json' \
-            --data @body.json
+            --data @body.json)"
+          if [ "$status" != 204 ]; then
+            echo "Deploy nicht bestätigt (HTTP $status)." >&2
+            exit 1
+          fi
